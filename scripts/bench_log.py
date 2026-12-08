@@ -55,7 +55,7 @@ CONFIG_PATH = REPO_ROOT / "scripts" / "tasks_config.json"
 RESULTS_CSV = REPO_ROOT / "results.csv"
 EVIDENCE_DIR = REPO_ROOT / "evidence"
 
-TEST_LINE_RE = re.compile(r"^(\S+) \([\w.]+\) \.\.\. (ok|FAIL|ERROR)\s*$")
+TEST_LINE_RE = re.compile(r"^(\S+) \(([\w.]+)\) \.\.\. (ok|FAIL|ERROR)\s*$")
 
 
 def load_config():
@@ -80,14 +80,30 @@ def run_tests(run_dir: Path):
     return proc.stdout + proc.stderr, elapsed
 
 
+class CollectionFailure(Exception):
+    """Raised when the test suite failed to even load (syntax error, import
+    error, etc.), rather than a real test failing. unittest reports this as
+    a synthetic test case, e.g.:
+        test_calculator (unittest.loader._FailedTest) ... ERROR
+    which otherwise looks exactly like a normal failing test to a naive
+    parser -- silently turning 'the whole suite crashed' into what looks
+    like '1 regression'. Caught explicitly so it can never be mistaken for
+    a real result."""
+
+
 def parse_output(output: str):
     failed = []
     total = 0
     for line in output.splitlines():
         m = TEST_LINE_RE.match(line)
         if m:
+            name, module, status = m.groups()
+            if module.startswith("unittest.loader"):
+                raise CollectionFailure(
+                    f"Test suite failed to load (not a real test failure): "
+                    f"{line.strip()}"
+                )
             total += 1
-            name, status = m.groups()
             if status != "ok":
                 failed.append(name)
     return total, failed
@@ -102,6 +118,19 @@ def main():
     parser.add_argument("--turns", type=int, required=True)
     parser.add_argument("--start-ts")
     parser.add_argument("--end-ts")
+    parser.add_argument("--model-id", default="",
+                         help="Model identifier as shown by the system under "
+                              "test (e.g. 'Claude Opus 5.5 Medium'). Leave "
+                              "blank if genuinely unavailable (e.g. ChatGPT "
+                              "does not disclose its exact model version); "
+                              "never guess.")
+    parser.add_argument("--allowed-tools", default="",
+                         help="Tools/access the agent had for this trial "
+                              "(e.g. 'Read, Edit, Bash'). Blank for "
+                              "non-agentic (prompt-only) trials.")
+    parser.add_argument("--tool-calls", default="",
+                         help="Number of tool calls the agent made this "
+                              "trial, if known. Leave blank if not tracked.")
     parser.add_argument("--notes", default="")
     args = parser.parse_args()
 
@@ -114,7 +143,14 @@ def main():
         raise SystemExit(f"Run folder not found: {run_dir}. Run bench_reset.py first.")
 
     output, script_elapsed = run_tests(run_dir)
-    total, failed = parse_output(output)
+    try:
+        total, failed = parse_output(output)
+    except CollectionFailure as e:
+        raise SystemExit(
+            f"{e}\n\nAborting -- nothing logged. The test suite did not run "
+            f"at all (likely a syntax or import error in the edited files), "
+            f"which is different from a test actually failing.\n\n{output}"
+        )
 
     if total == 0:
         raise SystemExit(
@@ -154,19 +190,35 @@ def main():
     out_path.write_text(output)
 
     row = [
-        args.task, args.condition, args.system, args.run, completed,
-        tests_passed, total, regressions, elapsed_seconds, args.turns, full_notes,
+        args.task, args.condition, args.system, args.model_id,
+        args.allowed_tools, args.run, completed, tests_passed, total,
+        regressions, elapsed_seconds, args.turns, args.tool_calls, full_notes,
     ]
+
+    HEADER = [
+        "task", "condition", "system", "model_id", "allowed_tools", "run",
+        "completed", "tests_passed", "tests_total", "regressions",
+        "elapsed_seconds", "model_turns", "tool_calls", "notes",
+    ]
+
+    if RESULTS_CSV.exists():
+        with RESULTS_CSV.open(newline="") as f:
+            existing_header = next(csv.reader(f), None)
+        if existing_header is not None and existing_header != HEADER:
+            raise SystemExit(
+                f"results.csv has an unexpected header, refusing to append "
+                f"a row that wouldn't line up with it:\n"
+                f"  found:    {existing_header}\n"
+                f"  expected: {HEADER}\n"
+                f"Run scripts/migrate_results_schema.py first if this file "
+                f"predates the model_id/allowed_tools/tool_calls columns."
+            )
 
     write_header = not RESULTS_CSV.exists()
     with RESULTS_CSV.open("a", newline="") as f:
         writer = csv.writer(f)
         if write_header:
-            writer.writerow([
-                "task", "condition", "system", "run", "completed",
-                "tests_passed", "tests_total", "regressions",
-                "elapsed_seconds", "model_turns", "notes",
-            ])
+            writer.writerow(HEADER)
         writer.writerow(row)
 
     print(f"Logged: {row}")

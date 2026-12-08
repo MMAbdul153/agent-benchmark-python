@@ -1,0 +1,413 @@
+\documentclass[12pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{url}
+
+% ------------------------------------------------------------
+% Document style (reused from Progress Report 3 / Midterm Report)
+% ------------------------------------------------------------
+\definecolor{linkblue}{HTML}{1A4F8B}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=linkblue,
+    urlcolor=linkblue,
+    citecolor=linkblue,
+    pdftitle={Senior Seminar I Final Report},
+    pdfauthor={Musa Abdulrafiu}
+}
+
+\setstretch{1.15}
+\setlength{\parindent}{0.5in}
+\setlength{\parskip}{0.35em}
+\setlist[itemize]{topsep=0.25em,itemsep=0.15em}
+\captionsetup{font=small,labelfont=bf}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Senior Seminar I}
+\rhead{Final Report}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ------------------------------------------------------------
+\newcommand{\SubmissionDate}{[FILL IN TODAY'S SUBMISSION DATE]}
+\newcommand{\RepoURL}{https://github.com/MMAbdul153/agent-benchmark-python}
+\newcommand{\StudentName}{Musa Abdulrafiu}
+\newcommand{\InstructorName}{Dr.\ Ning Zhang}
+\newcommand{\CourseName}{Senior Seminar I}
+\newcommand{\AgentName}{Claude Code in VS Code}
+\newcommand{\LLMName}{ChatGPT browser chat}
+
+\newcommand{\ScreenshotPlaceholderBox}[2]{%
+  \fbox{\begin{minipage}[c][0.22\textheight][c]{0.92\textwidth}
+    \centering
+    \vspace{0.5em}
+    {\large\bfseries [ SCREENSHOT NEEDED ]}\\[0.6em]
+    #1\\[0.6em]
+    {\small\ttfamily Suggested filename: images/#2.png}
+    \vspace{0.5em}
+  \end{minipage}}%
+}
+\newcommand{\ScreenshotPlaceholder}[2]{%
+  \IfFileExists{images/#2.png}{%
+    \includegraphics[width=0.95\textwidth]{images/#2.png}%
+  }{%
+    \ScreenshotPlaceholderBox{#1}{#2}%
+  }%
+}
+
+\begin{document}
+
+% ------------------------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{1.15in}
+
+    {\Large \textbf{\CourseName}\par}
+    \vspace{0.35in}
+
+    {\LARGE \textbf{Final Report}\par}
+    \vspace{0.25in}
+
+    {\Large \textbf{Benchmarking Autonomous AI Coding Agents Against Conventional LLM Code Generation}\par}
+    \vspace{0.2in}
+
+    {\large A Controlled, Small-Scale Comparison with Emphasis on Methodological Rigor\par}
+
+    \vfill
+
+    \begin{tabular}{rl}
+        \textbf{Student:} & \StudentName \\
+        \textbf{Instructor:} & \InstructorName \\
+        \textbf{Course:} & \CourseName \\
+        \textbf{Submission Date:} & \SubmissionDate \\
+        \textbf{GitHub Repository:} &
+        \href{\RepoURL}{\texttt{github.com/MMAbdul153/agent-benchmark-python}} \\
+    \end{tabular}
+
+    \vfill
+\end{titlepage}
+
+% ------------------------------------------------------------
+\section{Introduction and Motivation}
+
+Autonomous AI coding agents -- tools that can read a codebase, make edits,
+and run tests on their own, such as \AgentName{} -- are increasingly
+proposed as a replacement for the conventional workflow of asking a chat-based
+LLM for code and manually applying its response. Claims about the relative
+speed, correctness, and quality of agentic versus non-agentic AI-assisted
+coding are common, but rarely backed by controlled, reproducible comparisons.
+
+This project builds a small, controlled benchmark comparing an agentic
+workflow (\AgentName) against a non-agentic workflow (\LLMName) on three
+well-specified Python maintenance tasks, with an explicit emphasis on
+experimental rigor: isolated starting states, verified rather than
+self-reported results, and consistent systems and timing definitions within
+each condition. It does not claim to answer ``which is better'' at the scale
+of software engineering in general. It claims to answer, carefully, what
+happened on these three tasks, under these controls, and to leave behind a
+tested methodology and tooling that could be scaled up to answer the larger
+question with more data.
+
+% ------------------------------------------------------------
+\section{Tasks}
+
+Three controlled Python maintenance tasks were used, each with a pristine
+starting template under \texttt{task\_templates/} and a known baseline test
+result:
+
+\begin{itemize}
+    \item \textbf{T01 (discount validation).} Fix \texttt{apply\_discount} in
+    \texttt{src/calculator.py} to reject invalid inputs (negative price,
+    out-of-range discount percentage) rather than silently producing a wrong
+    result.
+    \item \textbf{T02 (empty-list average validation).} Fix \texttt{average}
+    so an empty list raises \texttt{ValueError} instead of returning
+    \texttt{0.0}.
+    \item \textbf{T03 (add-function test generation).} Add a \texttt{TestAdd}
+    test class covering the existing, untested \texttt{add} function, without
+    altering \texttt{add} itself or any other test.
+\end{itemize}
+
+Each task was attempted independently in two conditions -- agentic
+(\AgentName) and non-agentic (\LLMName) -- from isolated run folders under
+\texttt{experimental\_runs/}, each reset from its unmodified template so
+neither condition's attempt could contaminate the other or a later trial.
+
+% ------------------------------------------------------------
+\section{Methodology}
+
+\textbf{Experimental control.} Every trial began from a byte-identical copy
+of its task's pristine template, verified by a baseline test run before any
+condition attempted the task. \texttt{scripts/bench\_reset.py} automates this
+reset; \texttt{scripts/integrity\_manifest.py}, added in Weeks 10--12,
+captures SHA-256 hashes of every file outside the active run folder before
+and after a trial and flags any unexpected change as a scope violation,
+directly checking the isolation this project otherwise asserts by
+instruction (a scoped VS Code workspace folder) rather than by proof.
+
+\textbf{Timing.} Agentic trials are timed using the agent's own real
+start/end shell timestamps, issued as part of the trial itself. Non-agentic
+trials are timed with an external, human-operated stopwatch from prompt
+submission to response completion. These are deliberately \emph{not} treated
+as comparable to each other: an agentic timestamp excludes human
+setup/review time that a non-agentic stopwatch reading does not, so
+cross-condition speed comparisons in this report are stated only where the
+measurement basis genuinely matches (non-agentic to non-agentic), and
+flagged as not comparable otherwise. ChatGPT cannot access a real clock, so
+non-agentic timing is never self-reported by the model.
+
+\textbf{Logging.} \texttt{scripts/bench\_log.py} runs each trial's test
+suite, parses pass/fail output, computes regressions by diffing against each
+task's documented baseline failures, and appends a row to
+\texttt{results.csv}. It refuses to log anything if the test suite fails to
+even load (distinguishing ``the code is broken'' from ``the suite
+crashed,'' a distinction a central bug fix this semester (Section~6) was
+built specifically to preserve), and as of Weeks 10--12 also records model
+identifier, allowed tools, and tool-call count per trial.
+
+\textbf{Validation.} All automation scripts are exercised against a
+disposable synthetic fixture, not just assumed correct, via
+\texttt{scripts/test\_bench\_scripts.py} (17 tests, passing against the real
+repository as of this report).
+
+% ------------------------------------------------------------
+\section{Results}
+
+\begin{table}[H]
+\centering
+\caption{Verified results, all task/condition cells, runs 1--3}
+\label{tab:results}
+\small
+\begin{tabularx}{\textwidth}{l l c c c c X}
+\toprule
+\textbf{Task} & \textbf{Condition} & \textbf{Run} & \textbf{Tests} & \textbf{Regr.} & \textbf{Elapsed} & \textbf{Notes} \\
+\midrule
+T01 & Agentic & 1 & 12/12 & 0 & 45.10s & Human-observed wall clock \\
+T01 & Agentic & 2 & 12/12 & 0 & 6.81s & Agent-measured timestamps -- \textbf{not comparable to run 1} (different timing method; see below) \\
+T01 & Agentic & 3 & 12/12 & 0 & 4.99s & Agent-measured timestamps \\
+T01 & Non-agentic & 1 & 12/12 & 0 & 4.32s & External stopwatch \\
+T01 & Non-agentic & 2 & 12/12 & 0 & 7.87s & External stopwatch; code re-logged after a copy-step error (Section~6) \\
+T01 & Non-agentic & 3 & 12/12 & 0 & 6.35s & External stopwatch \\
+T02 & Agentic & 1 & 12/12 & 0 & 9.58s & Agent-measured timestamps \\
+T02 & Agentic & 2 & 12/12 & 0 & 5.68s & Agent-measured timestamps \\
+T02 & Agentic & 3 & 12/12 & 0 & 4.24s & Agent-measured timestamps \\
+T02 & Non-agentic & 1 & 12/12 & 0 & 9.03s & External stopwatch \\
+T02 & Non-agentic & 2 & 12/12 & 0 & 4.79s & External stopwatch; code re-logged after a copy-step error (Section~6) \\
+T02 & Non-agentic & 3 & 12/12 & 0 & 3.50s & External stopwatch; run folder's reset step re-applied retroactively before logging (Section~6) \\
+T03 & Agentic & 1 & 12/12 & 0 & 9.11s & Agent-measured timestamps \\
+T03 & Agentic & 2 & 12/12 & 0 & 6.29s & Agent-measured timestamps \\
+T03 & Agentic & 3 & 12/12 & 0 & 5.96s & Agent-measured timestamps \\
+T03 & Non-agentic & 1 & 12/12 & 0 & 5.28s & External stopwatch; markdown-paste artifact corrected \\
+T03 & Non-agentic & 2 & 12/12 & 0 & 8.79s & External stopwatch; markdown-paste artifact corrected \\
+T03 & Non-agentic & 3 & 12/12 & 0 & 7.34s & External stopwatch; markdown-paste artifact corrected \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All eighteen trials passed their full test suite with zero regressions. On
+the tasks and controls used here, both conditions were consistently capable
+of producing a correct, verified fix or test addition across three
+independent runs each. T01's agentic condition is the one cell whose first
+run is \emph{not} directly comparable to its other two: run 1 predates the
+agent-self-timestamp convention adopted from T02 onward and was timed by
+human-observed wall clock, while run 1's 45.10s figure includes setup and
+review time that runs 2 and 3 (6.81s, 4.99s), timed by the agent's own
+shell timestamps, do not. This is a measurement-definition difference, not
+evidence that the agentic condition got roughly eight times faster between
+runs.
+
+Within the directly comparable triples, mean elapsed time by cell was: T01
+non-agentic 6.18s (range 4.32--7.87s), T02 agentic 6.50s (4.24--9.58s), T02
+non-agentic 5.77s (3.50--9.03s), T03 agentic 7.12s (5.96--9.11s), T03
+non-agentic 7.14s (5.28--8.79s), and T01 agentic (runs 2--3 only, excluding
+the non-comparable run 1) 5.90s (4.99--6.81s). With n=3 per cell this is
+still far short of a stable estimate, and is reported descriptively rather
+than as a claim that either condition is reliably faster -- the consistent
+takeaway across every cell is that elapsed time for a single trial varies
+by roughly a factor of two even under identical controls, which is itself
+the reason this project treats single-trial results with caution rather
+than a finding about agentic vs.\ non-agentic speed specifically.
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Final state of results.csv showing all verified
+task/condition rows.}{results-csv-final}
+\caption{Structured result log, final state.}
+\label{fig:results-csv-final}
+\end{figure}
+
+% ------------------------------------------------------------
+\section{A Methodological Finding: Passing Tests Are Not Proof of Fault Detection}
+
+A mutation-style check (\texttt{scripts/fault\_detection\_check.py}, built in
+Weeks 10--12) injects known, realistic bugs into a trial's actual code and
+checks whether its test suite catches them. Run against T01's verified
+result, it found that the 12-test suite -- which passes cleanly on the
+delivered fix -- does \emph{not} catch an off-by-one mutation in
+\texttt{apply\_discount}'s bounds check (\texttt{> 100} relaxed to
+\texttt{>= 100} still passes all 12 tests), while it does catch a mutation
+that reverses the discount direction entirely.
+
+This is reported as a limitation of that task's test coverage, independent
+of which condition produced the code, since the mutation was applied
+identically regardless of origin. It is presented here as a genuine,
+demonstrated result rather than an assumption: a passing test suite, by
+itself, does not establish that the suite would catch a plausible real
+defect, and this project built a repeatable way to check that claim instead
+of asserting it.
+
+% ------------------------------------------------------------
+\section{Process Notes: What Went Wrong and How It Was Handled}
+
+In the interest of the same evidentiary standard applied to the experimental
+results themselves, three process issues are disclosed here rather than
+omitted:
+
+\begin{itemize}
+    \item \textbf{A logging bug.} \texttt{bench\_log.py}'s original output
+    parser matched \texttt{unittest}'s synthetic
+    \texttt{unittest.loader.\_FailedTest} line -- produced when a test file
+    fails to even load, e.g.\ a syntax error -- using the same pattern as a
+    genuine failing test, silently mislabeling a total suite-collection
+    failure as ``one regression.'' This was found by building a validation
+    suite against a disposable synthetic fixture rather than trusting the
+    script's output on the real data, and fixed by detecting that case
+    explicitly.
+    \item \textbf{A markdown-paste artifact.} ChatGPT's returned T03 test
+    file, after being pasted through chat markdown, read
+    \texttt{if name == "main":} instead of
+    \texttt{if \_\_name\_\_ == "\_\_main\_\_":}, because markdown's bold-text
+    parsing strips double underscores. This was identified as a paste
+    artifact rather than a logic change (it is not valid, runnable Python,
+    and not something the model would plausibly have produced), and the
+    literal dunders were restored. This correction is disclosed explicitly
+    rather than treated as an unremarked part of applying the model's output
+    ``verbatim.''
+    \item \textbf{An early condition confound.} An early attempt to complete
+    T02/T03's agentic trials used a different AI system than the one used for
+    T01, before being caught and corrected to use \AgentName{} consistently
+    across every agentic trial. The inconsistent attempt was removed from the
+    project's results rather than retained as a labeled exception.
+    \item \textbf{A recurring non-agentic paste artifact.} Across the six
+    non-agentic repeated trials run in Weeks 10--12 (runs 2 and 3 for each
+    of T01--T03), five lost code indentation on paste from the chat UI, and
+    two (as in the original T03 trial) also lost the
+    \texttt{\_\_name\_\_}/\texttt{\_\_main\_\_} dunders. Each was identified
+    as a formatting artifact rather than a logic change and reconstructed
+    to match the already-verified correct form of the code, with the
+    correction disclosed rather than silently applied. Given how
+    consistently this recurred -- six of seven non-agentic trials across
+    the whole project, including the original T03 result -- it is treated
+    here as a structural property of the non-agentic workflow itself
+    (copying generated code out of a chat interface), not as isolated
+    mistakes, and is a legitimate qualitative difference between the two
+    conditions independent of either one's code-generation quality.
+    \item \textbf{Logging-order errors, caught by cross-checking against
+    expected results rather than by inspection.} Two non-agentic repeated
+    trials (T01 and T02, run 2) were initially logged before the returned
+    code had actually been copied into the run folder, so the logged result
+    reflected the unmodified baseline rather than the trial; this was
+    caught because the logged failure count exactly matched each task's
+    documented baseline-failure list with zero regressions, a pattern too
+    specific to be coincidental. Separately, a third run folder (T02
+    non-agentic, run 3) was logged before its reset step had been run at
+    all, which surfaced as an import error rather than a misleadingly
+    plausible result -- an example of the collection-failure handling added
+    to \texttt{bench\_log.py} in Weeks 10--12 (Section~6) doing its job. All
+    three were corrected before being treated as official, each by
+    verifying the actual file contents against the task's expected
+    baseline rather than trusting the logged numbers alone. This is
+    disclosed as a process error in executing the protocol, not a finding
+    about either AI system, and is the clearest evidence in this project
+    that the logging discipline built in Weeks 10--12 mattered in practice,
+    not just in principle: three of eighteen repeated-trial log attempts
+    (roughly one in six) would have produced a false result if not checked.
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Limitations}
+
+\begin{itemize}
+    \item \textbf{Sample size.} Every task/condition cell reflects three
+    independent trials (n=3), not one. This is still far too small a sample
+    to support a statistical claim about typical behavior, and none is
+    made; n=3 is reported here as what it is -- enough to see that elapsed
+    time varies meaningfully between runs (Section~5) and is not a fixed
+    property of either condition, not as a basis for a mean that should be
+    trusted as predictive.
+    \item \textbf{Timing definitions are not uniformly comparable.} Agentic
+    timing (agent-issued timestamps) and non-agentic timing (external
+    stopwatch) measure different things and are not compared directly across
+    conditions; see Section~4.
+    \item \textbf{Possible model-version drift, unconfirmed.} The midterm
+    screenshot (T01 agentic) and a later screenshot (T02 agentic) appear to
+    show different model versions in the \AgentName{} status bar. This was
+    not controlled for at the time and is noted here as an open, unverified
+    observation rather than a confirmed fact.
+    \item \textbf{Scope.} Three tasks, both small Python maintenance changes,
+    are not representative of software engineering tasks generally. No claim
+    is made beyond what was directly observed on these tasks under these
+    controls.
+    \item \textbf{Fault-detection coverage.} The mutation check in
+    Section~6 covers a small, hand-written set of mutations (five, across
+    all three tasks) and does not claim exhaustive mutation coverage; it
+    demonstrates the method and reports what it actually found.
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Conclusion}
+
+On the three controlled tasks attempted here, both the agentic workflow
+(\AgentName) and the non-agentic workflow (\LLMName) produced correct,
+verified fixes or test additions with zero regressions. This project does
+not find a basis, at this scale, to claim one approach is categorically
+better than the other; what it contributes instead is a tested, reusable
+methodology -- isolated experimental controls, verified rather than
+self-reported results, consistent systems and disclosed timing definitions,
+and now automated integrity and fault-detection checks -- along with one
+concrete, demonstrated finding: a test suite passing cleanly does not by
+itself establish that it would catch a realistic bug. Scaling this
+methodology to more trials, more tasks, and a broader fault-detection check
+is the natural next step, and the tooling built in Weeks 10--12 is built
+specifically to make that scaling straightforward rather than requiring new
+infrastructure.
+
+% ------------------------------------------------------------
+\section{Repository Contents}
+
+\begin{itemize}
+    \item \texttt{task\_templates/} --- pristine starting states for T01--T03.
+    \item \texttt{experimental\_runs/} --- isolated run folders per
+    task/condition/run.
+    \item \texttt{scripts/bench\_reset.py}, \texttt{bench\_log.py} --- trial
+    reset and verified result logging.
+    \item \texttt{scripts/integrity\_manifest.py} --- SHA-256 isolation
+    verification.
+    \item \texttt{scripts/fault\_detection\_check.py} --- mutation-style
+    fault-detection check.
+    \item \texttt{scripts/code\_quality\_metrics.py} --- complexity and
+    diff-based scope-of-change metrics.
+    \item \texttt{scripts/test\_bench\_scripts.py} --- validation suite for
+    all of the above.
+    \item \texttt{results.csv}, \texttt{summary.csv} --- structured,
+    verified results.
+    \item \texttt{evidence/} --- raw terminal output, prompts, and integrity
+    manifests for every trial.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,279 @@
+\documentclass[12pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{url}
+
+% ------------------------------------------------------------
+% Document style (reused from Progress Report 3 / Midterm Report)
+% ------------------------------------------------------------
+\definecolor{linkblue}{HTML}{1A4F8B}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=linkblue,
+    urlcolor=linkblue,
+    citecolor=linkblue,
+    pdftitle={Senior Seminar I Progress Report: Weeks 10-12},
+    pdfauthor={Musa Abdulrafiu}
+}
+
+\setstretch{1.15}
+\setlength{\parindent}{0.5in}
+\setlength{\parskip}{0.35em}
+\setlist[itemize]{topsep=0.25em,itemsep=0.15em}
+\captionsetup{font=small,labelfont=bf}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Senior Seminar I}
+\rhead{Progress Report: Weeks 10--12}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ------------------------------------------------------------
+% Student/project information
+% ------------------------------------------------------------
+\newcommand{\SubmissionDate}{[FILL IN TODAY'S SUBMISSION DATE]}
+
+\newcommand{\RepoURL}{https://github.com/MMAbdul153/agent-benchmark-python}
+
+\newcommand{\StudentName}{Musa Abdulrafiu}
+\newcommand{\InstructorName}{Dr.\ Ning Zhang}
+\newcommand{\CourseName}{Senior Seminar I}
+
+\newcommand{\AgentName}{Claude Code in VS Code}
+\newcommand{\LLMName}{ChatGPT browser chat}
+
+% ------------------------------------------------------------
+% Screenshot placeholder / auto-image command (same mechanism as
+% Progress Report 3: save images/<filename>.png and it appears
+% automatically on the next compile, no further .tex edits needed).
+% ------------------------------------------------------------
+\newcommand{\ScreenshotPlaceholderBox}[2]{%
+  \fbox{\begin{minipage}[c][0.22\textheight][c]{0.92\textwidth}
+    \centering
+    \vspace{0.5em}
+    {\large\bfseries [ SCREENSHOT NEEDED ]}\\[0.6em]
+    #1\\[0.6em]
+    {\small\ttfamily Suggested filename: images/#2.png}
+    \vspace{0.5em}
+  \end{minipage}}%
+}
+\newcommand{\ScreenshotPlaceholder}[2]{%
+  \IfFileExists{images/#2.png}{%
+    \includegraphics[width=0.95\textwidth]{images/#2.png}%
+  }{%
+    \ScreenshotPlaceholderBox{#1}{#2}%
+  }%
+}
+
+\begin{document}
+
+% ------------------------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{1.15in}
+
+    {\Large \textbf{\CourseName}\par}
+    \vspace{0.35in}
+
+    {\LARGE \textbf{Progress Report: Weeks 10--12}\par}
+    \vspace{0.25in}
+
+    {\Large \textbf{Benchmarking Autonomous AI Coding Agents Against Conventional LLM Code Generation}\par}
+    \vspace{0.2in}
+
+    {\large Automation, Verification Tooling, and Methodological Findings\par}
+
+    \vfill
+
+    \begin{tabular}{rl}
+        \textbf{Student:} & \StudentName \\
+        \textbf{Instructor:} & \InstructorName \\
+        \textbf{Course:} & \CourseName \\
+        \textbf{Submission Date:} & \SubmissionDate \\
+        \textbf{GitHub Repository:} &
+        \href{\RepoURL}{\texttt{github.com/MMAbdul153/agent-benchmark-python}} \\
+    \end{tabular}
+
+    \vfill
+\end{titlepage}
+
+% ------------------------------------------------------------
+\section{Purpose of This Report}
+
+Progress Report 3 (Weeks 8--9) closed out single-trial, verified results for
+all three tasks -- T01 (discount validation), T02 (empty-list average
+validation), and T03 (add-function test generation) -- in both the agentic
+condition (\AgentName) and the non-agentic condition (\LLMName). That report
+explicitly flagged several items as unresolved: no retained before/after
+integrity manifests establishing isolation, no structured record of model
+identifier/allowed tools/tool-call counts, no check of whether each
+condition's test suite would actually catch a real bug, and every result
+still a single trial (n=1) per task/condition.
+
+This report documents the work done in Weeks 10--12 to address those items
+directly: building and testing the tooling needed to answer them, and running
+it against the existing verified trials. In keeping with this project's
+evidentiary standard, it states plainly which items were fully executed and
+which remain limited by time rather than treated as complete.
+
+% ------------------------------------------------------------
+\section{Automation and Verification Tooling Built This Period}
+
+Four scripts were added to \texttt{scripts/}, each validated against a
+disposable synthetic test fixture before being run against the real
+experimental data, following the same reset/log automation pattern
+established for T02/T03:
+
+\begin{itemize}
+    \item \textbf{\texttt{test\_bench\_scripts.py}} --- a validation suite
+    (17 tests, all passing) for the existing \texttt{bench\_reset.py} and
+    \texttt{bench\_log.py} automation, plus the new scripts below. Building
+    this suite surfaced a real, previously unknown bug in
+    \texttt{bench\_log.py}: when a test file failed to load at all (a syntax
+    or import error), \texttt{unittest}'s synthetic
+    \texttt{unittest.loader.\_FailedTest} line matched the same parsing
+    pattern as a genuine failing test, silently mislabeling ``the whole test
+    suite crashed'' as ``one regression.'' This has been fixed: the script
+    now detects a collection failure explicitly and refuses to log anything
+    rather than recording a misleading result.
+    \item \textbf{\texttt{integrity\_manifest.py}} --- computes SHA-256
+    hashes of every file in the active run folder and in every folder that
+    should \emph{not} change during a trial (\texttt{task\_templates/},
+    every other \texttt{experimental\_runs/*} folder), captured before and
+    after a trial, and flags any unexpected change as a scope violation.
+    This directly answers Progress Report 3's own stated gap: that an
+    assigned folder scope was ``an instruction, not a technical guarantee.''
+    \item \textbf{\texttt{migrate\_results\_schema.py}} and an extended
+    \textbf{\texttt{bench\_log.py}} --- \texttt{results.csv} now records
+    \texttt{model\_id}, \texttt{allowed\_tools}, and \texttt{tool\_calls}
+    for every trial going forward, rather than only system name and turn
+    count. Existing rows were backfilled from what was actually documented
+    at the time, with each backfilled value explicitly labeled as
+    retrospective rather than presented as if it had been captured live.
+    \item \textbf{\texttt{fault\_detection\_check.py}} --- a lightweight,
+    dependency-free mutation check: it injects a small set of hand-written,
+    realistic bugs (an off-by-one in a bounds check, a swapped operand, a
+    reintroduced edge-case bug) into a trial's actual code, one at a time in
+    a disposable copy, and reports whether the trial's test suite catches
+    each one.
+    \item \textbf{\texttt{code\_quality\_metrics.py}} --- computes cyclomatic
+    complexity and diff-based scope of change (lines added/removed, which
+    functions were touched vs.\ left alone) using only Python's standard
+    library (\texttt{ast}, \texttt{difflib}). No internet access was
+    available in the development sandbox to install \texttt{radon} or
+    \texttt{flake8}, so this was built directly against the AST rather than
+    relying on a third-party library.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of \texttt{python
+scripts/test\_bench\_scripts.py -v} showing all tests passing.}{validation-suite-passing}
+\caption{Validation suite run against the real repository, Weeks 10--12.}
+\label{fig:validation-suite}
+\end{figure}
+
+% ------------------------------------------------------------
+\section{A Real Finding: Test-Suite Fault Detection}
+
+Running \texttt{fault\_detection\_check.py} against T01's verified agentic
+result produced a concrete, previously undemonstrated finding: the T01 test
+suite, which passes all 12 of its tests on both the agentic and non-agentic
+solutions, does \emph{not} catch a specific off-by-one mutation in
+\texttt{apply\_discount}'s bounds check (changing
+\texttt{discount\_percent > 100} to \texttt{discount\_percent >= 100} still
+passes all 12 tests). A second mutation to the same function -- reversing
+the discount direction entirely -- \emph{is} caught.
+
+This is reported as a limitation of that task's test coverage, not of either
+condition's code-generation quality, since the mutation was applied
+independently of what either system produced. It is included here because it
+is exactly the kind of result this benchmark is positioned to surface: a
+passing test suite is not, by itself, evidence that the suite would catch a
+plausible real bug, and this project now has a repeatable, scriptable way to
+check that instead of assuming it.
+
+% ------------------------------------------------------------
+\section{Repeated Trials: Status}
+
+Progress Report 3 and the semester plan called for multiple trials per
+task/condition so that results would no longer rest on a single run. Two
+additional runs (runs 2 and 3) were completed for every task/condition cell
+-- T01, T02, and T03, both agentic and non-agentic -- so every cell now
+reflects n=3 rather than a single trial, for eighteen total verified trials.
+
+Several things surfaced while running these repeats that are reported here
+rather than smoothed over. First, three of the eighteen repeated-trial log
+attempts (T01 non-agentic run 2, T02 non-agentic run 2, and T02 non-agentic
+run 3) were initially logged incorrectly: two against the pristine,
+unmodified run folder because the returned code had not actually been
+copied in before logging, and one before the run folder's reset step had
+even been executed. All three were caught -- the first two because the
+logged result exactly matched the task's documented baseline-failure count
+with zero regressions, which is not a plausible genuine outcome, and the
+third because it failed outright with an import error (the collection-
+failure handling built into \texttt{bench\_log.py} this period doing
+exactly what it was built for). All three were corrected and re-logged
+before being treated as official. Second, the non-agentic condition lost
+code indentation -- and twice, the \texttt{\_\_name\_\_}/
+\texttt{\_\_main\_\_} dunders -- on five of six repeated non-agentic
+trials. Combined with the original T03 trial from Progress Report 3, that
+is six of seven non-agentic trials across the whole project losing
+formatting on paste. This is no longer a one-off; it is reported in the
+Final Report as a structural property of copying code out of a chat UI
+rather than an occasional slip.
+
+% ------------------------------------------------------------
+\section{Updated Plan for the Remainder of the Semester}
+
+\begin{enumerate}
+    \item Execute remaining repeated trials using the validated automation,
+    logging model identifier, allowed tools, and tool-call counts for each.
+    \item Run \texttt{fault\_detection\_check.py} and
+    \texttt{code\_quality\_metrics.py} against T02 and T03's results, to
+    check whether the T01 fault-detection gap (Section~3) is an isolated
+    case or recurs.
+    \item Capture remaining terminal-output screenshots and the project
+    video demo.
+    \item Fold all of the above into the Final Report, with an honest
+    limitations section reflecting exactly what was and was not completed.
+\end{enumerate}
+
+% ------------------------------------------------------------
+\section{Evidence Produced This Period}
+
+\begin{itemize}
+    \item \texttt{scripts/test\_bench\_scripts.py} --- validation suite, 17
+    tests, all passing against the real repository.
+    \item \texttt{scripts/integrity\_manifest.py} --- tested against the real
+    repository, including a deliberate-violation test case to confirm it
+    correctly detects an out-of-scope change.
+    \item \texttt{scripts/migrate\_results\_schema.py} --- applied to the
+    real \texttt{results.csv}; prior version retained as
+    \texttt{results.csv.v1.bak}.
+    \item \texttt{scripts/fault\_detection\_check.py} --- run against T01's
+    verified agentic result; finding reported in Section~3.
+    \item \texttt{scripts/code\_quality\_metrics.py} --- run against the
+    existing T02/T03 verified results.
+    \item \texttt{evidence/integrity/} --- before/after/comparison manifest
+    records.
+    \item \texttt{WEEKS\_10-12\_PLAN.md} --- the runbook these items were
+    executed from.
+\end{itemize}
+
+\end{document}
