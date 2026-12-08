@@ -44,7 +44,7 @@
 \renewcommand{\headrulewidth}{0.4pt}
 
 % ------------------------------------------------------------
-\newcommand{\SubmissionDate}{[FILL IN TODAY'S SUBMISSION DATE]}
+\newcommand{\SubmissionDate}{December 8, 2026}
 \newcommand{\RepoURL}{https://github.com/MMAbdul153/agent-benchmark-python}
 \newcommand{\StudentName}{Musa Abdulrafiu}
 \newcommand{\InstructorName}{Dr.\ Ning Zhang}
@@ -243,6 +243,34 @@ by roughly a factor of two even under identical controls, which is itself
 the reason this project treats single-trial results with caution rather
 than a finding about agentic vs.\ non-agentic speed specifically.
 
+\begin{table}[H]
+\centering
+\caption{Per-cell summary: trial counts, suite outcomes, and manual
+corrections}
+\label{tab:cell-summary}
+\small
+\begin{tabularx}{\textwidth}{l l c c c X}
+\toprule
+\textbf{Task} & \textbf{Condition} & \textbf{Trials} & \textbf{Suite pass} & \textbf{Regr.} & \textbf{Needed a manual correction} \\
+\midrule
+T01 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T01 & Non-agentic & 3 & 3/3 & 0 & 2 of 3 \\
+T02 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T02 & Non-agentic & 3 & 3/3 & 0 & 2 of 3 \\
+T03 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T03 & Non-agentic & 3 & 3/3 & 0 & 3 of 3 \\
+\midrule
+\textbf{Total} & & \textbf{18} & \textbf{18/18} & \textbf{0} & \textbf{7 of 9 non-agentic; 0 of 9 agentic} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+``Suite pass'' means the suite passed after whatever correction, if any,
+was applied -- it is not a claim that every trial's raw output was directly
+usable without intervention. Section~6 details exactly what each
+correction was and why it was judged a formatting restoration rather than a
+logic change.
+
 \begin{figure}[H]
 \centering
 \ScreenshotPlaceholder{Final state of results.csv showing all verified
@@ -256,20 +284,52 @@ task/condition rows.}{results-csv-final}
 
 A mutation-style check (\texttt{scripts/fault\_detection\_check.py}, built in
 Weeks 10--12) injects known, realistic bugs into a trial's actual code and
-checks whether its test suite catches them. Run against T01's verified
-result, it found that the 12-test suite -- which passes cleanly on the
-delivered fix -- does \emph{not} catch an off-by-one mutation in
+checks whether its test suite catches them. Run against all three tasks'
+agentic results, it caught 1 of 2 defined T01 mutations, 1 of 1 applicable
+T02 mutations (a second T02 mutation could not be applied because the
+trial's fix had already changed that code path, and is reported as skipped,
+not counted as a pass or a miss), and 1 of 1 T03 mutations. T01 is the one
+task with a demonstrated gap: the 12-test suite, which passes cleanly on
+the delivered fix, does \emph{not} catch an off-by-one mutation in
 \texttt{apply\_discount}'s bounds check (\texttt{> 100} relaxed to
-\texttt{>= 100} still passes all 12 tests), while it does catch a mutation
-that reverses the discount direction entirely.
+\texttt{>= 100} still passes all 12 tests), because no test in the suite
+exercises a discount of exactly 100. The suite does catch a second T01
+mutation that reverses the discount direction entirely.
 
-This is reported as a limitation of that task's test coverage, independent
-of which condition produced the code, since the mutation was applied
-identically regardless of origin. It is presented here as a genuine,
-demonstrated result rather than an assumption: a passing test suite, by
-itself, does not establish that the suite would catch a plausible real
-defect, and this project built a repeatable way to check that claim instead
-of asserting it.
+To confirm this gap is closeable rather than just a complaint, one boundary
+test (\texttt{apply\_discount(50.0, 100.0) == 0.0}) was added to a
+disposable copy of T01's suite -- never to the live experimental template
+or any of the 18 already-logged, cross-checked trials, since changing the
+tests-total denominator retroactively would invalidate those comparisons.
+With that one test present (13 tests instead of 12), the correct code still
+passes all 13, and the previously-undetected mutation now fails. The gap is
+closed by one targeted test, which is reported here as a demonstrated fix
+rather than an open-ended criticism.
+
+This is reported as a limitation of T01's test coverage specifically,
+independent of which condition produced the code, since the mutation was
+applied identically regardless of origin, and T02/T03 showed no equivalent
+gap. It is presented here as a genuine, demonstrated result rather than an
+assumption: a passing test suite, by itself, does not establish that the
+suite would catch a plausible real defect, and this project built a
+repeatable way to check that claim instead of asserting it.
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of the fault-detection check against
+T01, showing one mutation CAUGHT and one MISSED.}{fault-detection-t01}
+\caption{Fault-detection check output, the source of the finding above.}
+\label{fig:fault-detection-t01-final}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of \texttt{python
+scripts/test\_bench\_scripts.py -v}, all 17 tests passing.}{validation-suite-passing}
+\caption{Full validation suite, confirming the automation this report's
+results rest on.}
+\label{fig:validation-suite-final}
+\end{figure}
 
 % ------------------------------------------------------------
 \section{Process Notes: What Went Wrong and How It Was Handled}
@@ -303,20 +363,29 @@ omitted:
     T01, before being caught and corrected to use \AgentName{} consistently
     across every agentic trial. The inconsistent attempt was removed from the
     project's results rather than retained as a labeled exception.
-    \item \textbf{A recurring non-agentic paste artifact.} Across the six
-    non-agentic repeated trials run in Weeks 10--12 (runs 2 and 3 for each
-    of T01--T03), five lost code indentation on paste from the chat UI, and
-    two (as in the original T03 trial) also lost the
-    \texttt{\_\_name\_\_}/\texttt{\_\_main\_\_} dunders. Each was identified
-    as a formatting artifact rather than a logic change and reconstructed
-    to match the already-verified correct form of the code, with the
-    correction disclosed rather than silently applied. Given how
-    consistently this recurred -- six of seven non-agentic trials across
-    the whole project, including the original T03 result -- it is treated
-    here as a structural property of the non-agentic workflow itself
-    (copying generated code out of a chat interface), not as isolated
-    mistakes, and is a legitimate qualitative difference between the two
-    conditions independent of either one's code-generation quality.
+    \item \textbf{A recurring non-agentic paste artifact, and what it means
+    for scoring ``success.''} Across all nine non-agentic trials (T01--T03,
+    three runs each), 7 of 9 needed a manual correction before the test
+    suite would even run or pass: 2 lost indentation only, and 3 (including
+    the original T03 trial) lost indentation and the
+    \texttt{\_\_name\_\_}/\texttt{\_\_main\_\_} dunders. Only 2 of 9 (T01
+    run 1, T02 run 1) were applied completely verbatim. Every correction is
+    disclosed in \texttt{results.csv}'s notes column, restores formatting
+    rather than changing program logic, and was verified by confirming the
+    unmodified parts of the file (e.g.\ the tests that were not supposed to
+    change) were byte-identical to baseline -- but a corrected trial is not
+    the same claim as an unassisted success, and
+    Table~\ref{tab:cell-summary} reports the correction count explicitly
+    rather than folding it into a bare ``12/12 passing'' that would read as
+    fully automatic. None of the nine
+    agentic trials needed any correction. Given how consistently this
+    recurred specifically under this project's own workflow (copying
+    ChatGPT's web-interface output into a local file, the same way each
+    time), it is reported as a real, repeated pattern in this project's
+    data -- not asserted as a general property of non-agentic AI coding
+    tools, since neither the chat UI's export format nor the particular
+    copy method used here was isolated as the specific cause; a different
+    paste method or editor might not reproduce it.
     \item \textbf{Logging-order errors, caught by cross-checking against
     expected results rather than by inspection.} Two non-agentic repeated
     trials (T01 and T02, run 2) were initially logged before the returned
@@ -364,9 +433,19 @@ omitted:
     is made beyond what was directly observed on these tasks under these
     controls.
     \item \textbf{Fault-detection coverage.} The mutation check in
-    Section~6 covers a small, hand-written set of mutations (five, across
-    all three tasks) and does not claim exhaustive mutation coverage; it
-    demonstrates the method and reports what it actually found.
+    Section~5 covers a small, hand-written set of five mutations across all
+    three tasks (2 for T01, 2 for T02, 1 for T03) and does not claim
+    exhaustive mutation coverage; it demonstrates the method and reports
+    exactly what it found, with denominators, rather than a general score.
+    \item \textbf{Most non-agentic trials required a manual correction.}
+    7 of 9 non-agentic trials needed a formatting correction before the
+    test suite would pass (Section~6, Table~\ref{tab:cell-summary}); the
+    ``both conditions succeeded'' framing in this report's conclusion
+    should be read with that qualification, not as a claim that the
+    non-agentic condition's raw output was equally ready to use.
+    \item \textbf{AI assistance.} The scripts in \texttt{scripts/} and this
+    report's drafting were developed with AI assistance, consistent with
+    the course's acknowledged policy on AI tool use for this project.
 \end{itemize}
 
 % ------------------------------------------------------------

@@ -46,7 +46,7 @@
 % ------------------------------------------------------------
 % Student/project information
 % ------------------------------------------------------------
-\newcommand{\SubmissionDate}{[FILL IN TODAY'S SUBMISSION DATE]}
+\newcommand{\SubmissionDate}{December 8, 2026}
 
 \newcommand{\RepoURL}{https://github.com/MMAbdul153/agent-benchmark-python}
 
@@ -192,21 +192,71 @@ scripts/test\_bench\_scripts.py -v} showing all tests passing.}{validation-suite
 \section{A Real Finding: Test-Suite Fault Detection}
 
 Running \texttt{fault\_detection\_check.py} against T01's verified agentic
-result produced a concrete, previously undemonstrated finding: the T01 test
-suite, which passes all 12 of its tests on both the agentic and non-agentic
-solutions, does \emph{not} catch a specific off-by-one mutation in
+result produced a concrete, previously undemonstrated finding: of 2
+hand-written mutations defined for T01, the test suite catches 1 of 2.
+Specifically, it does \emph{not} catch an off-by-one mutation in
 \texttt{apply\_discount}'s bounds check (changing
 \texttt{discount\_percent > 100} to \texttt{discount\_percent >= 100} still
-passes all 12 tests). A second mutation to the same function -- reversing
-the discount direction entirely -- \emph{is} caught.
+passes all 12 tests), because no test exercises a discount of exactly 100.
+It \emph{does} catch a second mutation to the same function that reverses
+the discount direction entirely (1 of 1 applicable).
 
-This is reported as a limitation of that task's test coverage, not of either
-condition's code-generation quality, since the mutation was applied
-independently of what either system produced. It is included here because it
-is exactly the kind of result this benchmark is positioned to surface: a
-passing test suite is not, by itself, evidence that the suite would catch a
-plausible real bug, and this project now has a repeatable, scriptable way to
-check that instead of assuming it.
+The same check was also run against T02 and T03 to see whether this gap is
+isolated to T01 or recurs. It does not recur: T02 catches 1 of 1 applicable
+mutations (a second T02 mutation could not be applied because the trial's
+own fix had already changed that code path, and is correctly reported as
+skipped rather than counted either way), and T03 catches 1 of 1. T01 is, so
+far, the only task with a demonstrated fault-detection gap.
+
+To confirm this gap is actually closeable rather than just a complaint, a
+single boundary-case test (\texttt{apply\_discount(50.0, 100.0) == 0.0},
+asserting that exactly 100\% is a valid discount) was added to a disposable
+copy of T01's test suite, never to the live experimental template or any
+already-logged trial. With that one test added (13 tests instead of 12),
+the correct code still passes all 13, and the same off-by-one mutation that
+previously escaped detection now fails the suite. The gap is closed by one
+targeted test, not by a larger rewrite -- this was not applied to the real
+template because doing so would change the tests-total denominator for all
+18 already-verified, cross-checked T01 trials, and that risk is not worth
+taking this late in the semester; it is reported here as a demonstrated,
+available fix rather than an open complaint.
+
+This finding is reported as a limitation of T01's test coverage specifically,
+not of either condition's code-generation quality, since the mutation was
+applied independently of what either system produced, and both T02 and T03
+showed no equivalent gap. It is included here because it is exactly the kind
+of result this benchmark is positioned to surface: a passing test suite is
+not, by itself, evidence that the suite would catch a plausible real bug,
+and this project now has a repeatable, scriptable way to check that instead
+of assuming it.
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of \texttt{python
+scripts/fault\_detection\_check.py --task T01 --condition agentic --run 1},
+showing one mutation CAUGHT and one MISSED.}{fault-detection-t01}
+\caption{Fault-detection check against T01, surfacing the undetected
+off-by-one mutation.}
+\label{fig:fault-detection-t01}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of \texttt{python
+scripts/code\_quality\_metrics.py --task T02 --condition agentic --run 1},
+showing per-function complexity and diff-based scope of change.}{code-quality-metrics}
+\caption{Code-quality metrics output, T02 agentic result.}
+\label{fig:code-quality-metrics}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\ScreenshotPlaceholder{Terminal output of \texttt{python
+scripts/integrity\_manifest.py compare --task T02 --condition agentic --run 1},
+showing zero violations outside the active run folder.}{integrity-compare}
+\caption{Integrity manifest comparison, confirming trial isolation.}
+\label{fig:integrity-compare}
+\end{figure}
 
 % ------------------------------------------------------------
 \section{Repeated Trials: Status}
@@ -216,42 +266,76 @@ task/condition so that results would no longer rest on a single run. Two
 additional runs (runs 2 and 3) were completed for every task/condition cell
 -- T01, T02, and T03, both agentic and non-agentic -- so every cell now
 reflects n=3 rather than a single trial, for eighteen total verified trials.
+All eighteen were independently re-run and cross-checked against their
+logged \texttt{results.csv} row after the fact (not just trusted at log
+time); all eighteen matched.
 
-Several things surfaced while running these repeats that are reported here
-rather than smoothed over. First, three of the eighteen repeated-trial log
-attempts (T01 non-agentic run 2, T02 non-agentic run 2, and T02 non-agentic
-run 3) were initially logged incorrectly: two against the pristine,
-unmodified run folder because the returned code had not actually been
-copied in before logging, and one before the run folder's reset step had
-even been executed. All three were caught -- the first two because the
+\begin{table}[H]
+\centering
+\caption{Per-cell trial summary, all eighteen trials}
+\label{tab:cell-summary-wk1012}
+\small
+\begin{tabularx}{\textwidth}{l l c c c X}
+\toprule
+\textbf{Task} & \textbf{Condition} & \textbf{Trials} & \textbf{Suite pass} & \textbf{Regr.} & \textbf{Needed a manual correction} \\
+\midrule
+T01 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T01 & Non-agentic & 3 & 3/3 & 0 & 2 of 3 (runs 2, 3: indentation) \\
+T02 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T02 & Non-agentic & 3 & 3/3 & 0 & 2 of 3 (runs 2, 3: indentation; run 3 also needed its reset step re-applied) \\
+T03 & Agentic & 3 & 3/3 & 0 & 0 of 3 \\
+T03 & Non-agentic & 3 & 3/3 & 0 & 3 of 3 (all three: indentation and/or dunders) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+``Suite pass'' means the full test suite passed after whatever
+correction, if any, was applied -- it does not mean the condition's raw,
+unedited output was directly usable. That distinction is the next point.
+
+Across all nine non-agentic trials (three tasks times three runs), 7 of 9
+needed a correction before the suite would even run or pass: 2 lost
+indentation only, 3 lost indentation and the
+\texttt{\_\_name\_\_}/\texttt{\_\_main\_\_} dunders, and all were pasted
+from the ChatGPT web chat interface into a local file using the same copy
+method each time. Only 2 of 9 (T01 run 1, T02 run 1) were applied verbatim
+with no correction. Every one of these 7 corrections is disclosed in
+\texttt{results.csv}'s notes column and was a formatting restoration, never
+a change to program logic; without the correction, several of these
+outputs would not have been valid, runnable Python at all. None of the nine
+agentic trials needed any correction. This recurred consistently enough,
+and specifically enough to this project's copy-from-chat-UI workflow, that
+it is reported as a real, repeated pattern in this project's own data --
+not necessarily a general property of all non-agentic AI coding assistance,
+since neither the chat UI's export behavior nor the exact copy method used
+here was isolated as the specific cause.
+
+Three other things surfaced while running these repeats and are reported
+here rather than smoothed over. First, three of the eighteen repeated-trial
+log attempts (T01 non-agentic run 2, T02 non-agentic run 2, and T02
+non-agentic run 3) were initially logged incorrectly: two against the
+pristine, unmodified run folder because the returned code had not actually
+been copied in before logging, and one before the run folder's reset step
+had even been executed. All three were caught -- the first two because the
 logged result exactly matched the task's documented baseline-failure count
 with zero regressions, which is not a plausible genuine outcome, and the
-third because it failed outright with an import error (the collection-
-failure handling built into \texttt{bench\_log.py} this period doing
-exactly what it was built for). All three were corrected and re-logged
-before being treated as official. Second, the non-agentic condition lost
-code indentation -- and twice, the \texttt{\_\_name\_\_}/
-\texttt{\_\_main\_\_} dunders -- on five of six repeated non-agentic
-trials. Combined with the original T03 trial from Progress Report 3, that
-is six of seven non-agentic trials across the whole project losing
-formatting on paste. This is no longer a one-off; it is reported in the
-Final Report as a structural property of copying code out of a chat UI
-rather than an occasional slip.
+third because it failed outright with an import error (the
+collection-failure handling built into \texttt{bench\_log.py} this period
+doing exactly what it was built for). All three were corrected and
+re-logged before being treated as official, and none of the three
+contributed a false row to the final \texttt{results.csv}.
 
 % ------------------------------------------------------------
 \section{Updated Plan for the Remainder of the Semester}
 
+As of this report, the following are complete rather than planned: the
+repeated-trials goal (n=3 per cell, Section~4), fault-detection and
+code-quality checks against all three tasks' agentic results (Section~3),
+and screenshot capture. What remains:
+
 \begin{enumerate}
-    \item Execute remaining repeated trials using the validated automation,
-    logging model identifier, allowed tools, and tool-call counts for each.
-    \item Run \texttt{fault\_detection\_check.py} and
-    \texttt{code\_quality\_metrics.py} against T02 and T03's results, to
-    check whether the T01 fault-detection gap (Section~3) is an isolated
-    case or recurs.
-    \item Capture remaining terminal-output screenshots and the project
-    video demo.
-    \item Fold all of the above into the Final Report, with an honest
-    limitations section reflecting exactly what was and was not completed.
+    \item Record the project video demo.
+    \item Finalize and submit the Final Report alongside this report.
 \end{enumerate}
 
 % ------------------------------------------------------------
@@ -266,10 +350,12 @@ rather than an occasional slip.
     \item \texttt{scripts/migrate\_results\_schema.py} --- applied to the
     real \texttt{results.csv}; prior version retained as
     \texttt{results.csv.v1.bak}.
-    \item \texttt{scripts/fault\_detection\_check.py} --- run against T01's
-    verified agentic result; finding reported in Section~3.
-    \item \texttt{scripts/code\_quality\_metrics.py} --- run against the
-    existing T02/T03 verified results.
+    \item \texttt{scripts/fault\_detection\_check.py} --- run against all
+    three tasks' agentic results; finding and exact denominators reported
+    in Section~3 (T01: 1/2 caught; T02: 1/1 applicable caught; T03: 1/1
+    caught).
+    \item \texttt{scripts/code\_quality\_metrics.py} --- run against all
+    three tasks' agentic results.
     \item \texttt{evidence/integrity/} --- before/after/comparison manifest
     records.
     \item \texttt{WEEKS\_10-12\_PLAN.md} --- the runbook these items were
